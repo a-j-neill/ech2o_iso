@@ -103,7 +103,6 @@ void Budget::TrckBalanceError(const Control *ctrl)
 	  
 	  Snew_d18O = canopy_d18O + snowpack_d18O + ponding_d18O + soilL1_d18O + soilL2_d18O + soilL3_d18O + grndwater_d18O;
 	  
-	  
 	  if(inputs+Sold>0) 
 	    MBErr_d18O = 100/(inputs_d18O+Sold_d18O)*(inputs_d18O-outputs_d18O + Sold_d18O-Snew_d18O);
 	  else 

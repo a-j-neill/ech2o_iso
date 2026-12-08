@@ -77,6 +77,7 @@ int Tracking::Frac_Esoil(Atmosphere &atm, Basin &bsn, Control &ctrl,
     exit(EXIT_FAILURE);  
   }
   
+  // MODIFIED Note from A NEILL 08.12.26 - this is the liquid to vapour equilibrium fractionation factor.
   // Horita and Wesolowski (1994)
   if(iso == 0) // deuterium
     alpha_p = expl((1158.8*powl(Ta,3)*1e-9 - 1620.1*powl(Ta,2)*1e-6 + 794.84*Ta*1e-3 - \
@@ -85,14 +86,22 @@ int Tracking::Frac_Esoil(Atmosphere &atm, Basin &bsn, Control &ctrl,
     alpha_p = expl((-7.685 + 6.7123*1000/Ta - 1.6664*1e6/powl(Ta,2) +
 		    0.35041*1e9/powl(Ta,3))/1000);
   
+  // MODIFIDED Note from A Neill 08.12.26 - this is calculating eps_p consistent with Good et al. 2014 - i.e., 
+  // it uses the inversion of the liquid-vapour equilibrium factor to get vapour-liquid.
   // Skrzypek et al. (2015)
   eps_p = (1 - 1/alpha_p)*1000;
   
   // (Gat, 1995) + (Gibson and Reid, 2014)
   if(iso == 0) // deuterium
-    di_atm = (atm.getd2Hprecip()->matrix[r][c] - eps_p)/ alpha_p;
+    di_atm = atm.getd2Hprecip()->matrix[r][c]/alpha_p - eps_p;
   else if(iso ==1) // oxygen 18
-    di_atm = (atm.getd18Oprecip()->matrix[r][c] - eps_p)/ alpha_p;
+    di_atm = atm.getd18Oprecip()->matrix[r][c]/alpha_p - eps_p;
+
+  // MODIFIED above - ANEILL 08.12.26 Original form:
+  // if(iso == 0)
+  //   di_atm = (atm.getd2Hprecip()->matrix[r][c] - eps_p)/alpha_p;
+  // else if(iso == 1)
+  //   di_atm = (atm.getd18Oprecip()->matrix[r][c] - eps_p)/alpha_p;
 
   // Water transport mode: from diffusive (=1, dry soil) to turbulent (=0.5, water body)
   if(ctrl.toggle_n == 0) {
@@ -139,6 +148,52 @@ int Tracking::Frac_Esoil(Atmosphere &atm, Basin &bsn, Control &ctrl,
   m = (ha_p - eps/1000) / (hs - ha_p + eps_k/1000);
   // ----------------------------------------------------------
   
+  //*****************************************************************************************
+  //--- Loss fractionation ---------------------------------------------------------------------
+  //*****************************************************************************************  
+
+  // MODIFIED - A NEILL; added temporary isotope variables
+  REAL8 di_new_tmp = 0;
+  REAL8 di_evap_tmp = 0;
+
+  if(V_old > RNDOFFERR){
+
+    // Evaporative loss fraction
+    f = V_new/V_old;
+    
+    // (Hamilton et al., 2005)
+    // New isotopic signature in topsoil
+    di_new_tmp = di_s - (di_s - di_old) * powl(f,m);
+    
+    // Isotopic signature of evaporated water
+    // MODIFIED A NEILL - calculate the cumulative evaporative flux rather than instantaneous as in orignal below
+    di_evap_tmp = (di_old-f*di_new_tmp)/(1-f);
+
+    // Check here if di_evap > di_new (not possible)
+    if(di_evap_tmp > di_new_tmp){      
+      di_new = di_old;        // Revert to original unfractionated if not balanced
+      di_evap = di_old;
+    }
+    // Otherwise all good - make sure the passed-by-reference variables are updated
+    else{
+      di_new = di_new_tmp;
+      di_evap = di_evap_tmp;
+    }    
+
+    // if(abs(di_new)>100 or abs(di_evap)>1e3)
+    //    cout << r << " " << c << "| iso:" << iso << "| evapS:" << V_old-V_new << "| disoil_new:" << di_new << "|di_old:" << di_old <<
+    //      "| di_star:" << di_s << "| di_evap:" << di_evap << 
+    //      "| f:" << f <<"| m:" << m <<"| ha_p:" << ha_p <<"| hs:" << hs << endl;
+  }
+    return EXIT_SUCCESS;
+    
+}
+
+  
+  /* ORIGINAL
+
+  if(V_old > RNDOFFERR){
+
   // Evaporative loss fraction
   f = V_new/V_old;
   
@@ -147,7 +202,7 @@ int Tracking::Frac_Esoil(Atmosphere &atm, Basin &bsn, Control &ctrl,
   di_new = di_s - (di_s - di_old) * powl(f,m);
   
   // Isotopic signature of evaporated water
-  di_evap = std::max<double>(-1000,(hs*alpha_p*di_new - ha_p*di_atm - eps)/ (hs - ha_p + eps_k/1000));
+  // di_evap = std::max<double>(-1000,(hs*alpha_p*di_new - ha_p*di_atm - eps)/ (hs - ha_p + eps_k/1000));
 
   // if(abs(di_new)>100 or abs(di_evap)>1e3)
   //    cout << r << " " << c << "| iso:" << iso << "| evapS:" << V_old-V_new << "| disoil_new:" << di_new << "|di_old:" << di_old <<
@@ -156,4 +211,4 @@ int Tracking::Frac_Esoil(Atmosphere &atm, Basin &bsn, Control &ctrl,
   
   return EXIT_SUCCESS;
   
-}
+  } */

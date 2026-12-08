@@ -34,11 +34,114 @@ void Tracking::MixingV_snow(Atmosphere &atm, Basin &bsn, Control &ctrl,
 			    double &h, double &dh, int r, int c) //time step
 {
   
+
   double h_eff; // Effective SWE used for mixing
   double snow_in = bsn.getFluxCnptoSnow()->matrix[r][c];
 
-  // - in snowpack (snowfall in + snowmelt out), 
-  // considering that snowmelt "flushes" the most recent snowfall first, without mixing
+  double h_old = h - snow_in; // Modified A Neill 07.12.26 -> old snowpack swe (since snow is already added in SolveCanopyFluxes and then h is assigned as snowpack)
+
+  if(abs(h_old) < RNDOFFERR){
+    h_old = 0;
+  }
+
+  // Check if there is a snow pack to mix and melt (includes snowfall from present timestep)
+  if (h > RNDOFFERR){
+
+    // If there was no inital snow pack, then melt and snowpack will have the value of snow this time step
+    if(h_old < RNDOFFERR){
+        if(ctrl.sw_2H){
+          _d2Hsnowpack->matrix[r][c] = atm.getd2Hprecip()->matrix[r][c];
+          _d2Hsnowmelt->matrix[r][c] = atm.getd2Hprecip()->matrix[r][c];
+        }
+
+        if(ctrl.sw_18O){
+          _d18Osnowpack->matrix[r][c] = atm.getd18Oprecip()->matrix[r][c];
+          _d18Osnowmelt->matrix[r][c] = atm.getd18Oprecip()->matrix[r][c];
+        }
+
+        if(ctrl.sw_Age){
+          _Agesnowpack->matrix[r][c] = 0.0;
+          _Agesnowmelt->matrix[r][c] = 0.0;
+        }
+    }
+
+    // If there was an inital store, need to mix
+    else{
+
+      // If new snow can satisfy melt alone, melt has snowfall signature and update snowpack 
+      // to account for mixing with fresh snow not melted
+      if(snow_in > dh){
+
+        h_eff = snow_in - dh;
+
+        if(ctrl.sw_2H){
+          // Snowpack: last (same timestep) in, first melt
+          // HERE, THE OLD SNOWPACK IS USED IN THE MIXING EQUATION...
+          _d2Hsnowpack->matrix[r][c] = InputMix(h_old, _d2Hsnowpack->matrix[r][c],
+                  h_eff, atm.getd2Hprecip()->matrix[r][c]);
+          // Snowmelt: snowfall (=rain) signature
+          _d2Hsnowmelt->matrix[r][c] = atm.getd2Hprecip()->matrix[r][c];
+        }
+
+        if(ctrl.sw_18O){
+          // Snowpack: last (same timestep) in, first melt
+          _d18Osnowpack->matrix[r][c] = InputMix(h_old, _d18Osnowpack->matrix[r][c],
+                  h_eff, atm.getd18Oprecip()->matrix[r][c]);
+          // Snowmelt: snowfall (=rain) signature
+          _d18Osnowmelt->matrix[r][c] = atm.getd18Oprecip()->matrix[r][c];
+        }
+
+        if(ctrl.sw_Age){
+          // Snowpack: last (same timestep) in, first melt
+          _Agesnowpack->matrix[r][c] = InputMix(h_old, _Agesnowpack->matrix[r][c], h_eff, 0.0);
+          // Snowmelt: age 0
+          _Agesnowmelt->matrix[r][c] = 0.0;
+        }
+      } 
+      
+      // Case where there is more snowmelt than snowfall (or snowfall exactly equals snowmelt): 
+      // no mixing in snowpack, snowmelt has mixed signature
+      else {
+
+        h_eff = dh - snow_in;
+
+        if(ctrl.sw_2H){
+          // Snowpack: no change (all recent snow has melted)
+          // Snowmelt: mix of snowpack and throughfall
+          _d2Hsnowmelt->matrix[r][c] = InputMix(h_eff, _d2Hsnowpack->matrix[r][c],
+                  snow_in, atm.getd2Hprecip()->matrix[r][c]);
+        }    
+        if(ctrl.sw_18O){
+          // Snowpack: no change (all recent snow has melted)
+          // Snowmelt: mix of snowpack and throughfall
+          _d18Osnowmelt->matrix[r][c] = InputMix(h_eff, _d18Osnowpack->matrix[r][c],
+                  snow_in, atm.getd18Oprecip()->matrix[r][c]);
+        }
+        
+        if(ctrl.sw_Age){
+          // Snowpack: no change (all snow in melted)
+          // Snowmelt: mix of snowpack and throughfall
+          _Agesnowmelt->matrix[r][c] = InputMix(h_eff, _Agesnowpack->matrix[r][c],
+                  snow_in, 0.0);
+        }
+      }
+    }
+  }
+
+  // If no snowpack or fresh snow... (this was the first conditional statement initially)
+  else{    
+    if(ctrl.sw_2H)
+      _d2Hsnowpack->matrix[r][c] = -1000;
+    if(ctrl.sw_18O)
+      _d18Osnowpack->matrix[r][c] = -1000;
+    if(ctrl.sw_Age)
+      _Agesnowpack->matrix[r][c] = 0.0;
+  }
+
+}
+
+  /*  
+  // If no snowpack at all, including case where any incoming snow is immediately melted...
   if(abs(h) < RNDOFFERR){
     if(ctrl.sw_2H)
       _d2Hsnowpack->matrix[r][c] = -1000;
@@ -47,6 +150,20 @@ void Tracking::MixingV_snow(Atmosphere &atm, Basin &bsn, Control &ctrl,
     if(ctrl.sw_Age)
       _Agesnowpack->matrix[r][c] = 0.0;
   }
+
+  // - in snowpack (snowfall in + snowmelt out), 
+  // considering that snowmelt "flushes" the most recent snowfall first, without mixing
+
+  // Modified A NEILL 07.12.26 ->   possibility of no snow nor input, and no starting snow plus input
+  if(abs(h) < RNDOFFERR){
+    if(ctrl.sw_2H)
+      _d2Hsnowpack->matrix[r][c] = -1000;
+    if(ctrl.sw_18O)
+      _d18Osnowpack->matrix[r][c] = -1000;
+    if(ctrl.sw_Age)
+      _Agesnowpack->matrix[r][c] = 0.0;
+  }
+
 
   // Case where there is more snowfall than snowmelt: 
   // snowpack mixed, snowmelt has snowfall signature
@@ -107,4 +224,4 @@ void Tracking::MixingV_snow(Atmosphere &atm, Basin &bsn, Control &ctrl,
   
 }
 
-
+*/

@@ -33,15 +33,34 @@
 double Basin::SnowOutput(Atmosphere &atm, Control &ctrl, Tracking &trck,
 			 const double &meltheat, int row, int col) {
 
-	double h = 0; // depth of snow water equivalent
+	double h = 0; // depth of snow water equivalent 
 	double dh = 0; // depth of snow output - decrease in snow water equivalent depth
 
-	h = _snow->matrix[row][col] < RNDOFFERR ? 0.0 : _snow->matrix[row][col];
+	h = _snow->matrix[row][col] < RNDOFFERR ? 0.0 : _snow->matrix[row][col];  //MODIFIED A NEILL 07.12.26 -> THIS ALREADY INCLUDES THE INPUT SNOW FROM THE TIMESTEP!!
 	
-	_snow->matrix[row][col] = h;
+	_snow->matrix[row][col] = h;   //MODIFIED A NEILL 07.12.26 -> THIS ALREADY INCLUDES THE INPUT SNOW FROM THE TIMESTEP!!
 	
+	// MODIFIED A NEILL 07.12.26 -> fixed bug that would cause the snowpack to be 0 just because there is no melt heat
+	//if there is snow pack 
+	if (h > RNDOFFERR){
+
+	  //...and latent heat of melt < 0
+	  if (meltheat < RNDOFFERR){
+		//_Temp_s->matrix[row][col];//_Temp_s->matrix[row][col] = 0;
+		//transform latent heat of melt into snowmelt depth
+		dh = -meltheat * ctrl.dt / (lat_heat_fus*rho_w); 
+		if (dh > h)//if this water energy equivalent is larger than the available snow pack
+			dh = h; //the water output equals the water in the remaining snowpack
+		
+		_snow->matrix[row][col] -= dh;
+	  }
+
+	} else
+	  h = 0.0;
+
+	/* 
 	//if there is snow pack and latent heat of melt < 0
-	if (h > RNDOFFERR && meltheat < RNDOFFERR){
+	if (h > RNDOFFERR) && meltheat < RNDOFFERR){
 	  //_Temp_s->matrix[row][col];//_Temp_s->matrix[row][col] = 0;
 	  //transform latent heat of melt into snowmelt depth
 	  dh = -meltheat * ctrl.dt / (lat_heat_fus*rho_w); 
@@ -51,12 +70,15 @@ double Basin::SnowOutput(Atmosphere &atm, Control &ctrl, Tracking &trck,
 	  _snow->matrix[row][col] -= dh;
 
 	} else
-	  h = 0.0;
-	    
+	  h = 0.0;  
+	*/
+	  
 	// Flux tracking after snowmelt
-	if(ctrl.sw_trck)
+	if(ctrl.sw_trck){
+	  _FluxSnowtoSrf->matrix[row][col] = dh;
 	  trck.MixingV_snow(atm, *this, ctrl, h, dh, row, col);
-
+	}
+	
 	return dh;
 	
 }

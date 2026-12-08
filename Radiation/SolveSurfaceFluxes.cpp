@@ -85,12 +85,14 @@ int Basin::SolveSurfaceFluxes(Atmosphere &atm, Control &ctrl, Tracking &trck) {
   _GWupstreamBC->reset();
   _Disch_upstreamBC->reset();
   // Infilt, Percol and Recharge
+  _FluxSnowtoSrf->reset();
   _FluxInfilt->reset();
   _FluxPercolL2->reset();
   _FluxPercolL3->reset();
   _FluxRecharge->reset();
   // Set EvapS to zero before looping over baresoil/understory
   _EvaporationS_all->reset();
+
 
   if(ctrl.sw_trck)
     trck.OutletVals(ctrl, 0, 0, 0);
